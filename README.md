@@ -81,7 +81,7 @@ python3 -m venv .venv
 .venv/bin/python -m npra backfill
 ```
 
-On a new Linux machine, use `.venv/bin/playwright install --with-deps chromium`.
+On a new Linux machine, use `.venv/bin/playwright install --with-deps chromium`. Playwright 1.60 supports Ubuntu up to 24.04, not 26.04 yet.
 
 `backfill` downloads every document from DCA404 (January 2025) to the latest and saves them in `data/npra.sqlite`. Then, still inside `npra-monitor`:
 
