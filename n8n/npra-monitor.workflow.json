@@ -1,0 +1,482 @@
+{
+  "id": "npraMonitorDaily",
+  "name": "NPRA monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "every-day-at-9am",
+      "name": "Every day at 9am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "run-now",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "command": "cd \"$NPRA_DIR\" && .venv/bin/python -m npra --data \"${NPRA_DATA:-data}\" check --json || true"
+      },
+      "id": "1-check-npra-website",
+      "name": "1. Check NPRA website",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        240,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.parse($json.stdout) }}",
+        "options": {}
+      },
+      "id": "read-check-result",
+      "name": "Read check result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        464,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "website-ok",
+      "name": "Website OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        688,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.new }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2-any-new-documents",
+      "name": "2. Any new documents?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        928,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "command": "cd \"$NPRA_DIR\" && .venv/bin/python -m npra --data \"${NPRA_DATA:-data}\" monitor --json || true"
+      },
+      "id": "3-download-pdfs-read-tables-save",
+      "name": "3. Download PDFs, read tables, save",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1184,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.parse($json.stdout) }}",
+        "options": {}
+      },
+      "id": "read-save-result",
+      "name": "Read save result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1424,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "all-saved",
+      "name": "All saved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1648,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "command": "cd \"$NPRA_DIR\" && .venv/bin/python -m npra --data \"${NPRA_DATA:-data}\" report --json || true"
+      },
+      "id": "4-create-excel-report",
+      "name": "4. Check data, create Excel report",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1888,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ { result: 'New data saved', message: 'Saved ' + $('Read save result').item.json.saved.join(', ') + ' with ' + $('Read save result').item.json.records + ' records: ' + $json.new_products + ' new products, ' + $json.renewals + ' renewals, ' + $json.holder_changes + ' changes of holder and ' + $json.site_changes + ' changes of site in the latest document.', checks: $json.checks_passed + ' of ' + $json.checks_total + ' data checks passed', to_review: $json.to_review, excel_report: $json.file } }}",
+        "options": {}
+      },
+      "id": "5-report-new-data",
+      "name": "5. Report new data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2592,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ { result: 'Nothing new', message: 'NPRA lists ' + $json.listed + ' documents and all of them are already stored.' } }}",
+        "options": {}
+      },
+      "id": "report-nothing-new",
+      "name": "Report nothing new",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1184,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $json.problem }}: {{ $json.error }}. {{ $json.what_to_do }}"
+      },
+      "id": "stop-and-show-the-error",
+      "name": "Stop and show the error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2592,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## NPRA monitor\nChecks the NPRA website every day at 9am and stores new product approvals.\n",
+        "height": 200,
+        "width": 620
+      },
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.parse($json.stdout) }}",
+        "options": {}
+      },
+      "id": "read-report-result",
+      "name": "Read report result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2128,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "report-created",
+      "name": "Report created?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2352,
+        -224
+      ]
+    }
+  ],
+  "connections": {
+    "Every day at 9am": {
+      "main": [
+        [
+          {
+            "node": "1. Check NPRA website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "1. Check NPRA website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Check NPRA website": {
+      "main": [
+        [
+          {
+            "node": "Read check result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read check result": {
+      "main": [
+        [
+          {
+            "node": "Website OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Website OK?": {
+      "main": [
+        [
+          {
+            "node": "2. Any new documents?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and show the error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Any new documents?": {
+      "main": [
+        [
+          {
+            "node": "3. Download PDFs, read tables, save",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report nothing new",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Download PDFs, read tables, save": {
+      "main": [
+        [
+          {
+            "node": "Read save result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read save result": {
+      "main": [
+        [
+          {
+            "node": "All saved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All saved?": {
+      "main": [
+        [
+          {
+            "node": "4. Check data, create Excel report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and show the error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Check data, create Excel report": {
+      "main": [
+        [
+          {
+            "node": "Read report result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read report result": {
+      "main": [
+        [
+          {
+            "node": "Report created?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report created?": {
+      "main": [
+        [
+          {
+            "node": "5. Report new data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and show the error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kuala_Lumpur",
+    "saveManualExecutions": true,
+    "binaryMode": "separate"
+  },
+  "active": false
+}

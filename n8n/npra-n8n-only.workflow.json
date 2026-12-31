@@ -1,0 +1,1213 @@
+{
+  "id": "npraMonitorN8nOnly",
+  "name": "NPRA monitor (n8n only)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "every-day-at-9am",
+      "name": "Every day at 9am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "run-now",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        208
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "prepare-documents-table",
+      "name": "Prepare documents table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        96
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "npra_documents",
+        "columns": {
+          "column": [
+            {
+              "name": "document",
+              "type": "number"
+            },
+            {
+              "name": "url",
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "records",
+              "type": "number"
+            },
+            {
+              "name": "error",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "prepare-records-table",
+      "name": "Prepare records table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        464,
+        96
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "npra_records",
+        "columns": {
+          "column": [
+            {
+              "name": "document",
+              "type": "number"
+            },
+            {
+              "name": "row_no",
+              "type": "number"
+            },
+            {
+              "name": "registration_no",
+              "type": "string"
+            },
+            {
+              "name": "product_name",
+              "type": "string"
+            },
+            {
+              "name": "holder",
+              "type": "string"
+            },
+            {
+              "name": "manufacturer",
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "change",
+              "type": "string"
+            },
+            {
+              "name": "category",
+              "type": "string"
+            },
+            {
+              "name": "register_date",
+              "type": "string"
+            },
+            {
+              "name": "expiry_date",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "1-open-npra-page",
+      "name": "1. Open NPRA page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        704,
+        96
+      ],
+      "parameters": {
+        "url": "https://www.npra.gov.my/index.php/en/informationen/new-products-indication/new-products-approved-quest3.html",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "find-the-links",
+      "name": "Find the links",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        928,
+        96
+      ],
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "names",
+              "cssSelector": "a[href]",
+              "returnValue": "text",
+              "returnArray": true
+            },
+            {
+              "key": "links",
+              "cssSelector": "a[href]",
+              "returnValue": "attribute",
+              "attribute": "href",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {
+          "trimValues": true,
+          "cleanUpText": true
+        }
+      }
+    },
+    {
+      "id": "keep-dca404-onwards",
+      "name": "Keep DCA404 onwards",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1152,
+        96
+      ],
+      "parameters": {
+        "jsCode": "// Keep the documents from DCA404 (January 2025) onwards, oldest first.\nconst FIRST = 404;\nconst { names, links } = $input.first().json;\nif (names.length !== links.length) throw new Error('The NPRA page could not be read: names and links do not match.');\nconst found = new Map();\nnames.forEach((name, i) => {\n  const label = name.trim().match(/^DCA\\s*-?\\s*(\\d{3,4})$/i);\n  if (!label || !/\\.pdf$/i.test(links[i])) return;\n  const url = encodeURI(decodeURI(links[i].startsWith('/') ? 'https://www.npra.gov.my' + links[i] : links[i]));\n  if (!/^https:\\/\\/(www\\.)?npra\\.gov\\.my\\//.test(url)) return; // only download from NPRA\n  found.set(Number(label[1]), url);\n});\nif (!found.size) throw new Error('No DCA documents found. NPRA may have changed its page: open it and check the links.');\nreturn [...found].filter(([n]) => n >= FIRST).sort((a, b) => a[0] - b[0]).map(([document, url]) => ({ json: { document, url } }));\n"
+      }
+    },
+    {
+      "id": "not-saved-yet",
+      "name": "Not saved yet?",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1376,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "npra_documents"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "document",
+              "condition": "eq",
+              "keyValue": "={{ $json.document }}"
+            },
+            {
+              "keyName": "url",
+              "condition": "eq",
+              "keyValue": "={{ $json.url }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "saved"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "2-any-new-documents",
+      "name": "2. Any new documents?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1600,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.document }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "report-nothing-new",
+      "name": "Report nothing new",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1840,
+        240
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ { result: 'Nothing new', message: 'NPRA lists ' + $('Keep DCA404 onwards').all().length + ' documents and all of them are already saved.' } }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "one-document-at-a-time",
+      "name": "One document at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1840,
+        0
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "id": "3-download-the-pdf",
+      "name": "3. Download the PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2096,
+        384
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 90000,
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "read-the-table",
+      "name": "Read the table",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        384
+      ],
+      "parameters": {
+        "jsCode": "// PDF -> checked rows. Either the whole table is sound, or this step fails and nothing is saved.\nconst pdf = require('pdfjs-dist/legacy/build/pdf.mjs');\nconst { document } = $('One document at a time').first().json;\nconst file = await this.helpers.getBinaryDataBuffer(0, 'data');\nif (file.subarray(0, 5).toString() !== '%PDF-') throw new Error('The download is not a PDF.');\nif (!file.subarray(-2048).includes('%%EOF')) throw new Error('The PDF is cut short. The download did not finish.');\n\n// 1. Every piece of text with its horizontal position.\nconst pieces = [];\nconst readPages = async () => {\n  const doc = await pdf.getDocument({ data: new Uint8Array(file), verbosity: 0, useSystemFonts: true }).promise;\n  for (let n = 1; n <= doc.numPages; n++) {\n    const { fnArray, argsArray } = await (await doc.getPage(n)).getOperatorList();\n    let x = 0;\n    fnArray.forEach((op, i) => {\n      if (op === pdf.OPS.setTextMatrix) x = argsArray[i][0][4];\n      else if (op === pdf.OPS.showText) pieces.push({ x, text: argsArray[i][0].map((g) => (typeof g === 'number' ? '' : g.unicode)).join('') });\n    });\n  }\n};\n// The library can wait forever on a damaged file, so give up after a minute.\nlet timer;\nconst giveUp = new Promise((_, stop) => { timer = setTimeout(() => stop(new Error('The PDF could not be read. It may be damaged.')), 60000); });\ntry { await Promise.race([readPages(), giveUp]); } finally { clearTimeout(timer); }\nconst clean = (t) => t.replace(/\\s+/g, ' ').trim();\nconst all = clean(pieces.map((p) => p.text).join(' '));\nif (!/Nama Produk.*Pemegang.*Pengilang.*Status.*Kategori.*Daftar.*Luput/.test(all)) throw new Error('The table headings have changed.');\n\n// 2. Lines in a cell start at the column's left edge, so the edges are the positions seen most often.\nconst products = pieces.filter((p) => /^MAL\\d{8}[A-Z]+$/.test(p.text.trim())).length;\nconst seen = {};\nfor (const p of pieces) if (p.text.trim()) { const x = Math.round(p.x); seen[x] = (seen[x] ?? 0) + 1; }\nconst edges = [];\nfor (const x of Object.keys(seen).map(Number).sort((a, b) => a - b)) {\n  if (seen[x] < products / 2) continue;\n  if (edges.length && x - edges.at(-1) < 6) { if (seen[x] > seen[edges.at(-1)]) edges[edges.length - 1] = x; } else edges.push(x);\n}\nif (edges.length < 9) throw new Error(`Expected at least 9 columns, found ${edges.length}.`);\nconst columnOf = (x) => { let c = 0; while (c + 1 < edges.length && edges[c + 1] <= x + 3) c++; return c; };\n\n// The two date columns are equally wide. Anything further right is a stray mark outside the table.\nconst tableEnd = 2 * edges.at(-1) - edges.at(-2);\n\n// 3. A row starts at a number in the first column. Going back to the left ends it (page footer).\nconst table = [];\nlet row = null;\nfor (const { x, text } of pieces) {\n  if (x > tableEnd) continue;\n  const c = columnOf(x);\n  if (c === 0 && text.trim()) {\n    row = /^\\d+$/.test(text.trim()) ? { last: 0, cells: edges.map(() => '') } : null;\n    if (row) table.push(row);\n  }\n  if (row && c < row.last) row = null;\n  if (row) { row.last = c; row.cells[c] += text; }\n}\n\n// 4. Check every row.\nconst toDate = (value, where) => {\n  let d;\n  if (/^\\d{5}$/.test(value)) d = new Date(Date.UTC(1899, 11, 30 + Number(value))); // a raw Excel date\n  else {\n    const m = value.replaceAll('/', '-').match(/^(\\d{1,2})-(\\d{1,2})-(\\d{4})$/);\n    d = m && new Date(Date.UTC(m[3], m[2] - 1, m[1]));\n    if (d && d.getUTCDate() !== Number(m[1])) d = null;\n  }\n  if (!d || d.getUTCFullYear() < 1985 || d.getUTCFullYear() > 2100) throw new Error(`${where}: \"${value}\" is not a date.`);\n  return d.toISOString().slice(0, 10);\n};\nconst change = (s) => /RENEWAL/i.test(s) ? 'Renewal' : /^COH/i.test(s) ? 'Change of holder' : /^COS/i.test(s) ? 'Change of site'\n  : /PRODUCT APPROVED/i.test(s) ? 'New product' : 'Other';\nconst rows = table.map(({ cells }, i) => {\n  const where = `Row ${i + 1}`;\n  // DCA404 has an extra column on the left, so count from the right.\n  const [registration_no, product_name, holder, manufacturer, status, category, registered, expires] = cells.slice(-8).map(clean);\n  if (Number(cells[0]) !== i + 1) throw new Error(`${where}: rows are missing or out of order.`);\n  if (!/^MAL\\d{8}[A-Z]{1,6}$/.test(registration_no)) throw new Error(`${where}: \"${registration_no}\" is not a registration number.`);\n  if (![product_name, holder, manufacturer, status, category].every(Boolean)) throw new Error(`${where}: a field is empty.`);\n  const register_date = toDate(registered, where), expiry_date = toDate(expires, where);\n  if (expiry_date <= register_date) throw new Error(`${where}: it expires before it was registered.`);\n  return { document, row_no: i + 1, registration_no, product_name, holder, manufacturer, status, change: change(status),\n    category: category.replace(/\\s*-\\s*/g, '-'), register_date, expiry_date };\n});\nif (!rows.length || rows.length !== products) throw new Error(`Found ${products} registration numbers but ${rows.length} rows.`);\nreturn [{ json: { document, count: rows.length, rows } }];\n"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "clear-unfinished-rows",
+      "name": "Clear unfinished rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2544,
+        288
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "npra_records"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "document",
+              "condition": "eq",
+              "keyValue": "={{ $json.document }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "one-item-per-product",
+      "name": "One item per product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        288
+      ],
+      "parameters": {
+        "jsCode": "return $('Read the table').first().json.rows.map((json) => ({ json }));\n"
+      }
+    },
+    {
+      "id": "4-save-the-records",
+      "name": "4. Save the records",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2992,
+        288
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "npra_records"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "document",
+              "displayName": "document",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "row_no",
+              "displayName": "row_no",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "registration_no",
+              "displayName": "registration_no",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "product_name",
+              "displayName": "product_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "holder",
+              "displayName": "holder",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "manufacturer",
+              "displayName": "manufacturer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "change",
+              "displayName": "change",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "register_date",
+              "displayName": "register_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "expiry_date",
+              "displayName": "expiry_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "optimizeBulk": true
+        }
+      }
+    },
+    {
+      "id": "mark-as-saved",
+      "name": "Mark as saved",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3216,
+        288
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "npra_documents"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "document",
+              "condition": "eq",
+              "keyValue": "={{ $('One document at a time').first().json.document }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "document": "={{ $('One document at a time').first().json.document }}",
+            "url": "={{ $('One document at a time').first().json.url }}",
+            "status": "saved",
+            "records": "={{ $('Read the table').first().json.count }}",
+            "error": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "document",
+              "displayName": "document",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "records",
+              "displayName": "records",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "mark-as-failed",
+      "name": "Mark as failed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2544,
+        512
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "npra_documents"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "document",
+              "condition": "eq",
+              "keyValue": "={{ $('One document at a time').first().json.document }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "document": "={{ $('One document at a time').first().json.document }}",
+            "url": "={{ $('One document at a time').first().json.url }}",
+            "status": "failed",
+            "records": 0,
+            "error": "={{ String($json.error?.message ?? $json.error ?? 'Unknown error').replace(/^(\\d{3}) - [\\s\\S]*/, 'The download failed (NPRA answered with error $1).') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "document",
+              "displayName": "document",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "records",
+              "displayName": "records",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "wait-1-second",
+      "name": "Wait 1 second",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3440,
+        384
+      ],
+      "parameters": {
+        "amount": 1
+      }
+    },
+    {
+      "id": "load-all-records",
+      "name": "Load all records",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2096,
+        -96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "npra_records"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "arrange-columns",
+      "name": "Arrange columns",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        -96
+      ],
+      "parameters": {
+        "jsCode": "// Readable headings, newest document first.\nreturn $input.all().map((i) => i.json).sort((a, b) => b.document - a.document || a.row_no - b.row_no).map((r) => ({ json: {\n  Document: `DCA${r.document}`, Row: r.row_no, 'Registration no.': r.registration_no, Product: r.product_name, Holder: r.holder,\n  Manufacturer: r.manufacturer, Change: r.change, 'Status as published': r.status, Category: r.category,\n  Registered: r.register_date, Expires: r.expiry_date } }));\n"
+      }
+    },
+    {
+      "id": "5-make-the-excel-file",
+      "name": "5. Make the Excel file",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        2544,
+        -96
+      ],
+      "parameters": {
+        "operation": "xlsx",
+        "options": {
+          "fileName": "npra-records.xlsx",
+          "sheetName": "NPRA records",
+          "compression": true
+        }
+      }
+    },
+    {
+      "id": "load-document-list",
+      "name": "Load document list",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2768,
+        -96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "npra_documents"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "6-report",
+      "name": "6. Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2992,
+        -96
+      ],
+      "parameters": {
+        "jsCode": "const wanted = new Set($('Not saved yet?').all().map((i) => i.json.document));\nconst documents = $input.all().map((i) => i.json);\nconst now = documents.filter((d) => wanted.has(d.document));\nconst saved = now.filter((d) => d.status === 'saved'), failed = now.filter((d) => d.status !== 'saved');\nconst total = documents.reduce((n, d) => n + d.records, 0);\nreturn [{ json: {\n  result: failed.length ? 'Some documents failed' : 'New data saved',\n  message: `Saved ${saved.length} document(s) with ${saved.reduce((n, d) => n + d.records, 0)} records. The table now holds ${total} records from ${documents.filter((d) => d.status === 'saved').length} documents.`,\n  saved: saved.map((d) => `DCA${d.document}`),\n  failed: failed.map((d) => `DCA${d.document}: ${d.error}`),\n} }];\n"
+      }
+    },
+    {
+      "id": "any-failed",
+      "name": "Any failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3216,
+        -96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "array",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "stop-and-show-the-error",
+      "name": "Stop and show the error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3440,
+        -96
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.message }} Failed: {{ $json.failed.join(' ') }} They are tried again on the next run."
+      }
+    },
+    {
+      "id": "about",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        -256
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 208,
+        "content": "## NPRA monitor (n8n only)\nDoes the whole job with n8n steps. It does not use the Python script, its database or a browser.\n\nThe data is kept in n8n's own **Data tables**: `npra_documents` and `npra_records`. To get the Excel file, open step 5 after a run and download it."
+      }
+    },
+    {
+      "id": "loop",
+      "name": "Loop",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2048,
+        176
+      ],
+      "parameters": {
+        "width": 1600,
+        "height": 520,
+        "color": 7,
+        "content": "### For each new document\nA document counts as saved only after all its rows are in. If a PDF fails, the others continue and it is tried again next time."
+      }
+    }
+  ],
+  "connections": {
+    "Every day at 9am": {
+      "main": [
+        [
+          {
+            "node": "Prepare documents table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Prepare documents table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare documents table": {
+      "main": [
+        [
+          {
+            "node": "Prepare records table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare records table": {
+      "main": [
+        [
+          {
+            "node": "1. Open NPRA page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Open NPRA page": {
+      "main": [
+        [
+          {
+            "node": "Find the links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the links": {
+      "main": [
+        [
+          {
+            "node": "Keep DCA404 onwards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep DCA404 onwards": {
+      "main": [
+        [
+          {
+            "node": "Not saved yet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not saved yet?": {
+      "main": [
+        [
+          {
+            "node": "2. Any new documents?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Any new documents?": {
+      "main": [
+        [
+          {
+            "node": "One document at a time",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report nothing new",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One document at a time": {
+      "main": [
+        [
+          {
+            "node": "Load all records",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "3. Download the PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Download the PDF": {
+      "main": [
+        [
+          {
+            "node": "Read the table",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the table": {
+      "main": [
+        [
+          {
+            "node": "Clear unfinished rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear unfinished rows": {
+      "main": [
+        [
+          {
+            "node": "One item per product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per product": {
+      "main": [
+        [
+          {
+            "node": "4. Save the records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Save the records": {
+      "main": [
+        [
+          {
+            "node": "Mark as saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as saved": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 second",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 second": {
+      "main": [
+        [
+          {
+            "node": "One document at a time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as failed": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 second",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load all records": {
+      "main": [
+        [
+          {
+            "node": "Arrange columns",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Arrange columns": {
+      "main": [
+        [
+          {
+            "node": "5. Make the Excel file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Make the Excel file": {
+      "main": [
+        [
+          {
+            "node": "Load document list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load document list": {
+      "main": [
+        [
+          {
+            "node": "6. Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6. Report": {
+      "main": [
+        [
+          {
+            "node": "Any failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any failed?": {
+      "main": [
+        [
+          {
+            "node": "Stop and show the error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kuala_Lumpur",
+    "saveManualExecutions": true
+  }
+}

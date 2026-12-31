@@ -1,0 +1,103 @@
+HEALTHLINK + NPRA MONITOR: HOW TO RUN
+=====================================
+Run every block from the project folder (the one containing this file).
+
+
+1. HEALTHLINK (Part 1)
+----------------------
+Needs Node 24.15 or newer.
+
+First time only:
+  (cd healthlink/api && npm ci)
+  (cd healthlink/web && npm ci && npm run build)
+
+Start:
+  (cd healthlink/api && npm start)
+
+Stop: press Ctrl+C in that terminal.
+If you see "EADDRINUSE", it is already running. Just open the address below.
+
+
+2. SIGN-IN PAGES AND ACCOUNTS
+-----------------------------
+Password for every account:  HealthLink#2026
+
+CUSTOMER / PATIENT   http://localhost:4300/login
+  john@healthlink.demo
+  mei@healthlink.demo
+  New customers can register at http://localhost:4300/register
+
+DOCTOR               http://localhost:4300/login/doctor
+  sarah.lim@healthlink.demo
+  aiman.rashid@healthlink.demo
+  priya.nair@healthlink.demo
+  nurul.huda@healthlink.demo
+  rajesh.kumar@healthlink.demo
+  chen.li.ying@healthlink.demo
+  wong.kai.ming@healthlink.demo
+  farid.hassan@healthlink.demo
+  siti.aminah@healthlink.demo
+  kavitha.menon@healthlink.demo
+  jason.liew@healthlink.demo
+  amelia.unting@healthlink.demo
+
+SYSTEM ADMIN         http://localhost:4300/login/admin
+  admin@healthlink.demo
+
+CHECK A MEDICAL CERTIFICATE (public, no sign-in)
+                     http://localhost:4300/verify
+
+Each page accepts only its own type of account.
+To switch roles, sign out first or use a private window.
+These are demo accounts with made-up data. They are not created in production.
+
+
+3. RESET THE DEMO DATA
+----------------------
+Stop the app, delete the folder healthlink/api/data, then start it again.
+
+
+4. NPRA MONITOR (Part 2)
+------------------------
+Needs Python 3.9 or newer, on macOS or Linux.
+
+First time only:
+  cd npra-monitor
+  python3 -m venv .venv
+  .venv/bin/pip install -r requirements.txt
+  .venv/bin/playwright install chromium
+
+Then, inside npra-monitor:
+  .venv/bin/python -m npra backfill          download everything from DCA404
+  .venv/bin/python -m npra monitor           fetch only new documents
+  .venv/bin/python -m npra check             say what is new, download nothing
+  .venv/bin/python -m npra status            show what is stored
+  .venv/bin/python -m npra report            make the Excel report (data/reports)
+  .venv/bin/python -m npra export out.csv    export to CSV
+
+Database: npra-monitor/data/npra.sqlite
+
+
+5. N8N: RUNS THE NPRA MONITOR EVERY DAY AT 9AM
+----------------------------------------------
+Set up section 4 first. The first start downloads n8n (about 3 GB).
+
+  cd n8n
+  ./start.sh          use the real database
+  ./start.sh demo     use a copy without the latest document, so it finds something new
+
+Open http://localhost:5678 and create your own n8n account (it stays on this computer).
+Open "NPRA monitor" and press "Execute workflow". Press Ctrl+C in the terminal to stop.
+The 9am check only happens while n8n is running.
+
+There is a second workflow, "NPRA monitor (n8n only)". It does the same job with n8n steps only:
+no Python, no browser. Open it and press "Execute workflow" (about 1 minute the first time).
+For the Excel file, open step 5 and download it. It has its own data, and its schedule is off.
+
+
+6. TESTS
+--------
+  (cd healthlink/api && npm test)
+  (cd healthlink/web && npm test -- --watch=false)
+  (cd healthlink/web && npx playwright install chromium && npm run build && npm run e2e)
+  (cd npra-monitor && .venv/bin/python -m pytest)

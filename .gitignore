@@ -1,0 +1,23 @@
+# Installed or built
+node_modules/
+dist/
+.angular/
+.venv/
+__pycache__/
+.pytest_cache/
+test-results/
+playwright-report/
+
+# Local data and secrets
+data/
+.env
+*.log
+
+# Editor and system files
+.DS_Store
+.github/modernize/
+
+# Kept on this computer: unfinished drafts, and pictures that are not mine to publish
+docs/reflection.md
+docs/myha-feedback.md
+healthlink/web/public/img/

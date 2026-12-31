@@ -1,0 +1,12 @@
+{
+  "name": "npra-n8n",
+  "private": true,
+  "description": "Local n8n that schedules and watches the NPRA monitor",
+  "dependencies": {
+    "n8n": "2.50.21"
+  },
+  "allowScripts": {
+    "sqlite3@5.1.7": true,
+    "isolated-vm@7.0.3": true
+  }
+}
