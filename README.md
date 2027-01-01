@@ -93,14 +93,27 @@ On a new Linux machine, use `.venv/bin/playwright install --with-deps chromium`.
 | `.venv/bin/python -m npra status` | Shows what is saved |
 | `.venv/bin/python -m npra export out.csv` | Exports to CSV |
 
+### How it works
+
 ```mermaid
 flowchart LR
-  A[NPRA website] -->|Playwright| B[Find and download PDFs]
-  B --> C[Read tables and check every row]
-  C -->|all rows are valid| D[(SQLite)]
-  C -->|anything is wrong| E[Save nothing, report why, try again next run]
-  D --> F[Excel report]
+  W[NPRA website] --> A["discover.py<br/>get the PDFs"]
+  A --> B["parse.py<br/>read the tables"]
+  B -->|every row is valid| C["db.py<br/>save to SQLite"]
+  B -->|anything is wrong| E["save nothing,<br/>report why, try again next run"]
+  C --> D["report.py<br/>make the Excel report"]
 ```
+
+Each file has one job, so a change on the NPRA website or in its PDFs is fixed in one place.
+
+| Step | File | What it does |
+| --- | --- | --- |
+| 1. Get | [discover.py](npra-monitor/npra/discover.py) | Opens the NPRA page with Playwright, finds every document from DCA404, and downloads the new or replaced PDFs |
+| 2. Read | [parse.py](npra-monitor/npra/parse.py) | Reads the tables and checks every row: numbering, registration number, dates, no empty fields |
+| 3. Save | [db.py](npra-monitor/npra/db.py) | Saves each document completely or not at all, and never twice |
+| 4. Report | [report.py](npra-monitor/npra/report.py) | Builds the Excel report from the database, without using the website |
+
+[pipeline.py](npra-monitor/npra/pipeline.py) runs steps 1 to 3 in order. [problems.py](npra-monitor/npra/problems.py) turns an error into what happened and what to do. `backfill` and `monitor` run steps 1 to 3; `report` runs step 4.
 
 ### Run it every day with n8n (optional)
 

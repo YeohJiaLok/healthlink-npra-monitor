@@ -15,6 +15,7 @@ data/
 
 # Editor and system files
 .DS_Store
+~$*
 .github/modernize/
 
 # Kept on this computer: unfinished drafts, and pictures that are not mine to publish
