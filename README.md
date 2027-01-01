@@ -25,9 +25,17 @@ Two projects in one repository:
 
 ### NPRA Monitor
 
-| Daily check in n8n | Excel report |
-| --- | --- |
-| ![n8n run that found one new document](docs/screenshots/n8n-new-document.png) | ![Summary sheet of the Excel report](docs/screenshots/npra-report.png) |
+**Main workflow: n8n runs the Python and Playwright code.** Checks every day at 9am. This run found one new document.
+
+![n8n workflow that runs the Playwright code and found one new document](docs/screenshots/n8n-new-document.png)
+
+**Second workflow: n8n steps only, without Python or Playwright.** Run by hand. This run loaded all 24 documents.
+
+![n8n-only workflow that loaded all 24 documents](docs/screenshots/n8n-only.png)
+
+**Excel report**
+
+![Summary sheet of the Excel report](docs/screenshots/npra-report.png)
 
 ## What you need
 
