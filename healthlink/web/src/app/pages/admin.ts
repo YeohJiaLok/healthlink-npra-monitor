@@ -56,7 +56,7 @@ const required = { nonNullable: true as const, validators: [Validators.required,
       @else { <form [formGroup]="userForm" (ngSubmit)="saveUser()">
         <label class="field">Name<input formControlName="name" autocomplete="off" /></label>
         <label class="field">Email<input type="email" formControlName="email" autocomplete="off" /></label>
-        <label class="field">{{ e.item ? 'New password (leave blank to keep)' : 'Password' }}<input type="password" formControlName="password" autocomplete="new-password" /><small>At least 12 characters.</small></label>
+        @if (e.item?.id !== auth.user()?.id) { <label class="field">{{ e.item ? 'New temporary password (leave blank to keep)' : 'Temporary password' }}<input type="password" formControlName="password" autocomplete="new-password" /><small>At least 12 characters. They must replace it when they next sign in.</small></label> }
         <div class="pair"><label class="field">Role<select formControlName="role"><option value="patient">Patient</option><option value="doctor">Doctor</option><option value="admin">Admin</option></select></label>
           @if (userForm.controls.role.value === 'doctor') { <label class="field">Doctor profile<select formControlName="doctorId"><option [ngValue]="null">Choose…</option>@for (d of data.value()?.doctors; track d.id) { <option [ngValue]="d.id">{{ d.name }}</option> }</select></label> }</div>
         <label class="check"><input type="checkbox" formControlName="active" />Can sign in</label>

@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL CHECK (role IN ('patient','doctor','admin')),
   doctor_id INTEGER UNIQUE REFERENCES doctors(id),
   active INTEGER NOT NULL DEFAULT 1,
+  must_change INTEGER NOT NULL DEFAULT 0, -- someone else chose this password
   created_at TEXT NOT NULL,
   CHECK ((role = 'doctor') = (doctor_id IS NOT NULL))
 ) STRICT;
@@ -130,6 +131,9 @@ export async function openDb(config: Config): Promise<Db> {
   const db = new DatabaseSync(config.dbPath, { enableForeignKeyConstraints: true, timeout: 5000 });
   db.exec('PRAGMA journal_mode = WAL');
   db.exec(SCHEMA);
+  // Databases created before temporary passwords existed.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('users') WHERE name = 'must_change'`).get())
+    db.exec('ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0');
   // Databases created before medical certificates existed.
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('doctors') WHERE name = 'registration_no'`).get()) {
     db.exec(`ALTER TABLE doctors ADD COLUMN registration_no TEXT NOT NULL DEFAULT ''`);
@@ -149,7 +153,7 @@ export async function openDb(config: Config): Promise<Db> {
     const { ADMIN_EMAIL: email, ADMIN_PASSWORD: password } = process.env;
     if (!email || !password || password.length < 12)
       throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD (12+ characters) for the first production start.');
-    db.prepare(`INSERT INTO users (email,name,password_hash,role,created_at) VALUES (?,'Administrator',?,'admin',?)`)
+    db.prepare(`INSERT INTO users (email,name,password_hash,role,must_change,created_at) VALUES (?,'Administrator',?,'admin',1,?)`)
       .run(email, await hashPassword(password), new Date().toISOString());
   }
   return db;

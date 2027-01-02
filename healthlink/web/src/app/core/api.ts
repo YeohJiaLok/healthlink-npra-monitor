@@ -15,6 +15,7 @@ export class Api {
   me = () => this.send<Session>('GET', '/auth/me');
   login = (email: string, password: string, portal: Role) => this.send<Session>('POST', '/auth/login', { email, password, portal });
   register = (name: string, email: string, password: string) => this.send<Session>('POST', '/auth/register', { name, email, password });
+  changePassword = (currentPassword: string, newPassword: string) => this.send<Session>('POST', '/auth/password', { currentPassword, newPassword });
   logout = () => this.send<void>('POST', '/auth/logout');
 
   doctors = () => this.send<Doctor[]>('GET', '/doctors');

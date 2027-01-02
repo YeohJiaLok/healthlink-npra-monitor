@@ -40,7 +40,7 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post('/users', admin, async (req, reply) => {
     const b = createBody.parse(req.body), hash = await hashPassword(b.password);
     const id = friendly(() => Number(db.prepare(
-      'INSERT INTO users (email,name,password_hash,role,doctor_id,active,created_at) VALUES (?,?,?,?,?,?,?)')
+      'INSERT INTO users (email,name,password_hash,role,doctor_id,active,must_change,created_at) VALUES (?,?,?,?,?,?,1,?)')
       .run(b.email, b.name, hash, b.role, b.doctorId, +b.active, new Date().toISOString()).lastInsertRowid));
     audit(ctx, req, 'create', 'user', id);
     return reply.code(201).send(get(id));
@@ -51,10 +51,13 @@ export function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     // Prevents an admin from locking everyone out; another admin has to do it.
     if (id === req.user!.id && (b.role !== 'admin' || !b.active))
       throw new HttpError(409, 'self_lockout', 'You cannot remove your own admin access.');
+    // A stolen session must not be enough to take over the account.
+    if (id === req.user!.id && b.password)
+      throw new HttpError(409, 'use_change_password', 'Use Change password in your account menu.', { password: 'Not here.' });
     const hash = b.password ? await hashPassword(b.password) : null;
     friendly(() => transaction(db, () => {
-      db.prepare('UPDATE users SET name=?, role=?, doctor_id=?, active=?, password_hash=COALESCE(?,password_hash) WHERE id=?')
-        .run(b.name, b.role, b.doctorId, +b.active, hash, id);
+      db.prepare('UPDATE users SET name=?, role=?, doctor_id=?, active=?, password_hash=COALESCE(?,password_hash), must_change=MAX(must_change,?) WHERE id=?')
+        .run(b.name, b.role, b.doctorId, +b.active, hash, +!!hash, id);
       if (hash || !b.active || b.role !== before.role) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
     }));
     audit(ctx, req, 'update', 'user', id);

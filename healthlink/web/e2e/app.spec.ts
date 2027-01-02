@@ -136,6 +136,37 @@ test('admin manages doctors and users', async ({ page }) => {
   await expect(page.getByRole('cell', { name: 'create' }).first()).toBeVisible();
 });
 
+test('a new user replaces the temporary password', async ({ page }) => {
+  await signIn(page, 'admin');
+  await page.getByRole('button', { name: 'Users', exact: true }).click();
+  await page.getByRole('button', { name: 'Add user' }).click();
+  await page.getByLabel('Name').fill('Temp Person');
+  await page.getByLabel('Email').fill('temp.person@example.com');
+  await page.getByLabel('Temporary password').fill('chosen-by-admin');
+  await page.getByRole('button', { name: 'Save user' }).click();
+  await expect(page.getByRole('cell', { name: 'temp.person@example.com' })).toBeVisible();
+  await page.getByRole('button', { name: /Account menu/ }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.goto('/login');
+  await page.getByLabel('Email').fill('temp.person@example.com');
+  await page.getByRole('textbox', { name: 'Password' }).fill('chosen-by-admin');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose your own password' })).toBeVisible();
+  await page.goto('/home'); // no way around it
+  await expect(page).toHaveURL(/account\/password$/);
+  await page.getByLabel('Current password').fill('not-this-one');
+  await page.getByLabel('New password').fill('my-own-long-password');
+  await page.getByRole('button', { name: 'Save new password' }).click();
+  await expect(page.getByText('Your current password is incorrect.')).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'test-results/shots/change-password.png' });
+  await page.getByLabel('Current password').fill('chosen-by-admin');
+  await page.getByRole('button', { name: 'Save new password' }).click();
+  await expect(page.getByText('Password changed.')).toBeVisible();
+  await expect(page).toHaveURL(/home$/);
+  await expect(page.getByText('Nothing booked yet.')).toBeVisible();
+});
+
 test('visitor registers, reloads and signs out', async ({ page }) => {
   await page.goto('/home');
   await expect(page).toHaveURL(/login$/);

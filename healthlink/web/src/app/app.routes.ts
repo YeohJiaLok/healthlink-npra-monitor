@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { allow, landing, signedOutOnly } from './core/auth';
+import { allow, landing, signedIn, signedOutOnly } from './core/auth';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', canActivate: [landing], children: [] },
@@ -14,5 +14,6 @@ export const routes: Routes = [
   { path: 'verify', title: 'Check a certificate | HealthLink', loadComponent: () => import('./pages/records').then((m) => m.Verify) },
   { path: 'schedule', title: 'My Schedule | HealthLink', canActivate: [allow('doctor')], loadComponent: () => import('./pages/schedule').then((m) => m.Schedule) },
   { path: 'admin', title: 'Admin | HealthLink', canActivate: [allow('admin')], loadComponent: () => import('./pages/admin').then((m) => m.Admin) },
+  { path: 'account/password', title: 'Change password | HealthLink', canActivate: [signedIn], loadComponent: () => import('./pages/password').then((m) => m.Password) },
   { path: '**', redirectTo: '' },
 ];

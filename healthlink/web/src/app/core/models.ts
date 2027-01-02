@@ -1,7 +1,7 @@
 export type Role = 'patient' | 'doctor' | 'admin';
 export type ConsultationType = 'chat' | 'video';
-export interface User { id: number; email: string; name: string; role: Role; doctorId: number | null }
-export interface AdminUser extends User { active: boolean; createdAt: string }
+export interface User { id: number; email: string; name: string; role: Role; doctorId: number | null; mustChange: boolean }
+export interface AdminUser extends Omit<User, 'mustChange'> { active: boolean; createdAt: string }
 export interface Doctor {
   id: number; name: string; specialty: string; photo: string | null; registrationNo: string; state: string; area: string;
   startHour: number; endHour: number; active: boolean; availableNow: boolean;

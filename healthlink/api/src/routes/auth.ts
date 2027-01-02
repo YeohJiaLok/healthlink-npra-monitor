@@ -1,17 +1,17 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { audit, createSession, email, endSession, HttpError, isUniqueViolation, password, requireRole, text, type Ctx } from '../context.ts';
-import { ROLES, type Role } from '../db.ts';
+import { audit, createSession, email, endSession, HttpError, isUniqueViolation, password, signedIn, text, type Ctx } from '../context.ts';
+import { ROLES, transaction, type Role } from '../db.ts';
 import { DUMMY_HASH, hashPassword, verifyPassword } from '../security.ts';
 
-interface UserRow { id: number; email: string; name: string; role: Role; doctorId: number | null; hash: string; active: number }
+interface UserRow { id: number; email: string; name: string; role: Role; doctorId: number | null; hash: string; active: number; mustChange: number }
 
 export function authRoutes(app: FastifyInstance, ctx: Ctx) {
   const { db, config } = ctx;
   const find = (mail: string) => db.prepare(
-    `SELECT id,email,name,role,doctor_id AS doctorId,password_hash AS hash,active FROM users WHERE email = ?`,
+    `SELECT id,email,name,role,doctor_id AS doctorId,password_hash AS hash,active,must_change AS mustChange FROM users WHERE email = ?`,
   ).get(mail) as UserRow | undefined;
-  const view = ({ id, email, name, role, doctorId }: Omit<UserRow, 'hash' | 'active'>) => ({ id, email, name, role, doctorId });
+  const view = ({ id, email, name, role, doctorId, mustChange }: UserRow) => ({ id, email, name, role, doctorId, mustChange: !!mustChange });
 
   // Two limits: per IP + account (guessing one password) and per IP (spraying many).
   const perAccount = app.createRateLimit({
@@ -62,7 +62,31 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get('/auth/me', async (req) => ({ user: req.user, csrf: req.csrf }));
 
-  app.post('/auth/logout', { preHandler: requireRole() }, async (req, reply) => {
+  const perUser = app.createRateLimit({ max: config.loginLimit, timeWindow: '15 minutes', keyGenerator: (req) => `password|${req.user!.id}` });
+  app.post('/auth/password', { preHandler: signedIn }, async (req, reply) => {
+    const b = z.strictObject({ currentPassword: z.string().min(1, 'Enter your current password.').max(128), newPassword: password }).parse(req.body);
+    const limit = await perUser(req);
+    if (!limit.isAllowed && limit.isExceeded)
+      throw new HttpError(429, 'rate_limited', 'Too many attempts. Please try again in a few minutes.');
+    const user = find(req.user!.email)!;
+    if (!(await verifyPassword(b.currentPassword, user.hash))) {
+      audit(ctx, req, 'password_change_failed', 'user', user.id);
+      throw new HttpError(422, 'wrong_password', 'Your current password is incorrect.', { currentPassword: 'Incorrect.' });
+    }
+    if (b.newPassword === b.currentPassword)
+      throw new HttpError(422, 'same_password', 'Choose a password you are not using now.', { newPassword: 'Same as the current one.' });
+    const hash = await hashPassword(b.newPassword);
+    // Signs out every device, including anyone who knew the old password, then starts a new session here.
+    const csrf = transaction(db, () => {
+      db.prepare('UPDATE users SET password_hash = ?, must_change = 0 WHERE id = ?').run(hash, user.id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+      return createSession(ctx, reply, user.id);
+    });
+    audit(ctx, req, 'password_change', 'user', user.id);
+    return { user: view(find(user.email)!), csrf };
+  });
+
+  app.post('/auth/logout', { preHandler: signedIn }, async (req, reply) => {
     audit(ctx, req, 'logout', 'user', req.user!.id);
     endSession(ctx, req, reply);
     return reply.code(204).send();

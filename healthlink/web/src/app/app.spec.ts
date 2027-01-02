@@ -43,7 +43,7 @@ describe('booking form', () => {
 describe('access', () => {
   const setup = (role: Role | null) => {
     TestBed.configureTestingModule({ providers: [provideRouter(routes), provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting()] });
-    if (role) TestBed.inject(SessionState).set({ user: { id: 1, name: 'A', email: 'a@b.c', role, doctorId: null }, csrf: 'token' });
+    if (role) TestBed.inject(SessionState).set({ user: { id: 1, name: 'A', email: 'a@b.c', role, doctorId: null, mustChange: false }, csrf: 'token' });
     return TestBed.inject(Router);
   };
   const cases: [Role | null, string, string][] = [

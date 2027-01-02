@@ -177,3 +177,4 @@ textarea { resize: vertical; padding: 14px 15px; } textarea::placeholder { color
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 .visit { position: relative; } .visit .badge { position: absolute; top: 16px; right: 36px; } .visit .info > strong { padding-right: 96px; }
+.password-form { max-width: 440px; padding: 4px 12px; }

@@ -22,6 +22,9 @@ const patientPatch = z.strictObject({ type, scheduledAt, reason }).partial()
   .refine((b) => Object.keys(b).length > 0, 'Nothing to update.');
 const doctorPatch = z.strictObject({ status: z.literal('Completed'), notes: text('Notes', 1, 2000), certificate: certificateBody.optional() });
 
+/** Stops one account from holding every free time and shutting other patients out. */
+export const MAX_UPCOMING = 5;
+
 export function consultationRoutes(app: FastifyInstance, ctx: Ctx) {
   const { db } = ctx;
 
@@ -70,6 +73,9 @@ export function consultationRoutes(app: FastifyInstance, ctx: Ctx) {
     const b = createBody.parse(req.body);
     checkSlot(b.doctorId, b.scheduledAt);
     const now = new Date().toISOString();
+    const { n } = db.prepare(`SELECT COUNT(*) AS n FROM consultations WHERE patient_id = ? AND status = 'Scheduled' AND scheduled_at > ?`).get(req.user!.id, now) as { n: number };
+    if (n >= MAX_UPCOMING)
+      throw new HttpError(409, 'too_many_bookings', `You can have up to ${MAX_UPCOMING} upcoming consultations. Cancel one to book another.`);
     const id = guardSlot(() => Number(db.prepare(`INSERT INTO consultations
       (patient_id,doctor_id,type,scheduled_at,reason,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
       .run(req.user!.id, b.doctorId, b.type, b.scheduledAt, b.reason, now, now).lastInsertRowid));

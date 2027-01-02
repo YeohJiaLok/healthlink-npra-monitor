@@ -33,6 +33,7 @@ export class Auth {
   async restore() { try { this.session.set(await this.api.me()); } catch { this.session.clear(); } }
   async login(email: string, password: string, portal: Role) { this.enter(await this.api.login(email, password, portal)); this.toasts.show(`Login successful. Welcome back, ${this.user()!.name}.`); }
   async register(name: string, email: string, password: string) { this.enter(await this.api.register(name, email, password)); this.justRegistered.set(true); }
+  async changePassword(current: string, next: string) { this.enter(await this.api.changePassword(current, next)); this.toasts.show('Password changed. Other devices were signed out.'); }
   async logout() {
     const role = this.user()?.role ?? 'patient';
     await this.api.logout();
@@ -63,8 +64,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 /** Convenience only: the API enforces the same roles on every request. */
 export const allow = (...roles: Role[]): CanActivateFn => () => {
   const user = inject(SessionState).user(), router = inject(Router);
+  if (user?.mustChange) return router.parseUrl('/account/password');
   return !user ? router.parseUrl(LOGIN[roles[0]]) : roles.includes(user.role) || router.parseUrl(HOME[user.role]);
 };
+export const signedIn: CanActivateFn = () => !!inject(SessionState).user() || inject(Router).parseUrl('/login');
 export const landing: CanActivateFn = () => {
   const user = inject(SessionState).user();
   return inject(Router).parseUrl(user ? HOME[user.role] : '/login');

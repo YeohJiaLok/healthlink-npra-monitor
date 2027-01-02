@@ -19,6 +19,8 @@ export const notFound = (what: string) => new HttpError(404, 'not_found', `${wha
 
 export interface SessionUser {
   id: number; email: string; name: string; role: Role; doctorId: number | null;
+  /** Someone else chose this password, so nothing works until it is replaced. */
+  mustChange: boolean;
 }
 declare module 'fastify' {
   interface FastifyRequest { user: SessionUser | null; csrf: string | null }
@@ -51,7 +53,7 @@ export function loadSession({ db }: Ctx, req: FastifyRequest) {
   const token = req.cookies[COOKIE];
   if (!token) return;
   const now = Date.now(), hash = hashToken(token);
-  const row = db.prepare(`SELECT s.csrf, s.last_seen AS lastSeen, u.id, u.email, u.name, u.role, u.doctor_id AS doctorId
+  const row = db.prepare(`SELECT s.csrf, s.last_seen AS lastSeen, u.id, u.email, u.name, u.role, u.doctor_id AS doctorId, u.must_change AS mustChange
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.last_seen > ? AND s.created_at > ? AND u.active = 1`)
     .get(hash, now - IDLE, now - ABSOLUTE) as (SessionUser & { csrf: string; lastSeen: number }) | undefined;
@@ -59,13 +61,18 @@ export function loadSession({ db }: Ctx, req: FastifyRequest) {
   if (now - row.lastSeen > 60_000)
     db.prepare('UPDATE sessions SET last_seen = ? WHERE token_hash = ?').run(now, hash);
   const { csrf, lastSeen: _, ...user } = row;
-  req.user = user;
+  req.user = { ...user, mustChange: !!user.mustChange };
   req.csrf = csrf;
 }
 
-export const requireRole = (...roles: Role[]) => async (req: FastifyRequest) => {
+/** For signing out and changing a password. Everything else uses requireRole. */
+export const signedIn = async (req: FastifyRequest) => {
   if (!req.user) throw new HttpError(401, 'unauthenticated', 'Please sign in.');
-  if (roles.length && !roles.includes(req.user.role))
+};
+export const requireRole = (...roles: Role[]) => async (req: FastifyRequest) => {
+  await signedIn(req);
+  if (req.user!.mustChange) throw new HttpError(403, 'password_change_required', 'Choose your own password first.');
+  if (roles.length && !roles.includes(req.user!.role))
     throw new HttpError(403, 'forbidden', 'You do not have access to this.');
 };
 

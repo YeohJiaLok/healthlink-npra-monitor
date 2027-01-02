@@ -20,6 +20,7 @@ import { Avatar, Icon, Logo, Modal } from './shared/ui';
           @if (menu()) {
             <div class="menu-away" (click)="menu.set(false)"></div>
             <div class="menu" animate.enter="pop" animate.leave="fade-out"><p>{{ u.email }}</p>
+              <button type="button" (click)="changePassword()"><app-icon name="lock" size="18" />Change password</button>
               <button type="button" (click)="logout()"><app-icon name="logout" size="18" />Sign out</button></div>
           }
         </div>
@@ -44,6 +45,7 @@ export class App {
     this.auth.justRegistered.set(false);
     void this.router.navigateByUrl('/records?tab=profile');
   }
+  changePassword() { this.menu.set(false); void this.router.navigateByUrl('/account/password'); }
   async logout() {
     this.menu.set(false);
     try { await this.auth.logout(); } catch (err) { this.toasts.show(errorMessage(err), 'error'); }

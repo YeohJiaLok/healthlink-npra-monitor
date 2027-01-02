@@ -60,6 +60,19 @@ describe('brief', () => {
       assert.equal(res.statusCode, 422);
     }
   });
+  it('limits how many times one patient can hold', async () => {
+    const free = await buildApp(base), c = await login('mei@healthlink.demo', DEMO_PASSWORD, free);
+    const slots = (await c('GET', '/doctors/4/slots')).json() as string[], codes: number[] = [], ids: number[] = [];
+    for (const at of slots.slice(-7)) {
+      const res = await c('POST', '/consultations', booking(4, at));
+      codes.push(res.statusCode);
+      if (res.statusCode === 201) ids.push(res.json().id);
+    }
+    assert.deepEqual(codes, [201, 201, 201, 201, 201, 409, 409]);
+    await c('DELETE', `/consultations/${ids[0]}`);
+    assert.equal((await c('POST', '/consultations', booking(4, slots.at(-1)!))).statusCode, 201);
+    await free.close();
+  });
   it('lets only one of two simultaneous bookings win', async () => {
     const at = await lastSlot(john, 3);
     const codes = (await Promise.all([john, mei].map((c) => c('POST', '/consultations', booking(3, at))))).map((r) => r.statusCode);
@@ -163,9 +176,31 @@ describe('admin CRUD', () => {
     const { id } = (await admin('POST', '/users', u)).json();
     assert.equal((await admin('POST', '/users', u)).statusCode, 409);
     const c = await login(u.email, u.password);
-    assert.equal((await c('GET', '/consultations')).statusCode, 200);
+    assert.equal((await c('GET', '/consultations')).statusCode, 403);
+    assert.equal((await c('GET', '/auth/me')).json().user.mustChange, true);
     assert.equal((await admin('DELETE', `/users/${id}`)).statusCode, 204);
     assert.equal((await c('GET', '/consultations')).statusCode, 401);
+  });
+  it('makes people replace a password someone else chose', async () => {
+    const u = { name: 'New Staff', email: 'staff@example.com', password: 'chosen-by-admin', role: 'patient' };
+    const { id } = (await admin('POST', '/users', u)).json();
+    const c = await login(u.email, u.password), elsewhere = await login(u.email, u.password);
+    for (const url of ['/consultations', '/profile', '/certificates', '/doctors/1/slots'])
+      assert.equal((await c('GET', url)).json().error.code, 'password_change_required', url);
+    const change = (currentPassword: string, newPassword: string) => c('POST', '/auth/password', { currentPassword, newPassword });
+    assert.equal((await change('not-the-password', 'my-own-password')).json().error.code, 'wrong_password');
+    assert.equal((await change(u.password, u.password)).json().error.code, 'same_password');
+    assert.equal((await change(u.password, 'short')).statusCode, 400);
+    const done = await change(u.password, 'my-own-password');
+    assert.equal(done.json().user.mustChange, false);
+    assert.ok(done.cookies[0]!.value && done.cookies[0]!.httpOnly);
+    for (const old of [c, elsewhere]) assert.equal((await old('GET', '/auth/me')).json().user, null); // every old session ends
+    assert.equal((await app.inject({ method: 'POST', url: '/auth/login', payload: { email: u.email, password: u.password } })).statusCode, 401);
+    assert.equal((await (await login(u.email, 'my-own-password'))('GET', '/profile')).statusCode, 200);
+    await admin('PUT', `/users/${id}`, { name: u.name, role: 'patient', password: 'reset-by-admin' });
+    assert.equal((await (await login(u.email, 'reset-by-admin'))('GET', '/profile')).statusCode, 403);
+    assert.equal((await admin('PUT', '/users/6', { name: 'Alex', role: 'admin', password: 'without-current-one' })).json().error.code, 'use_change_password');
+    assert.equal((await app.inject({ method: 'POST', url: '/auth/password', payload: {} })).statusCode, 401);
   });
   it('refuses self-lockout and records an audit trail', async () => {
     assert.equal((await admin('DELETE', '/users/6')).json().error.code, 'self_lockout');

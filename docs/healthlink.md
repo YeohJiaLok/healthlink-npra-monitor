@@ -9,6 +9,7 @@ Installation is in the [README](../README.md).
 | Route | Access |
 | --- | --- |
 | `POST /auth/login`, `/auth/register`, `/auth/logout`, `GET /auth/me` | Public / signed in |
+| `POST /auth/password` | Signed in, with the current password |
 | `GET /doctors/:id/slots` | Signed in |
 | `POST /doctors`, `PUT` and `DELETE /doctors/:id` | Admin |
 | `GET`, `PATCH`, `DELETE /consultations/:id` | Owner, the doctor, or admin, as above |
@@ -32,11 +33,13 @@ Issued only for a completed visit, by its doctor, for 1 to 14 days from the visi
 ## Security
 
 - scrypt password hashes; the session is an httpOnly, SameSite=Strict cookie, and only its hash is stored. 30 minutes idle, 8 hours maximum.
+- A password chosen by an admin is temporary. Nothing else works until the person replaces it, so an admin never knows a doctor's password. Changing a password signs out every other device.
+- A patient can hold 5 upcoming consultations at most, so one account cannot block every doctor.
 - State changes need an allowed origin and a per-session CSRF token.
 - Roles and row ownership are enforced in the API. Someone else's record returns 404. Angular guards are only for convenience.
 - A unique database index prevents double booking, even for simultaneous requests.
-- Rate limits on sign-in, strict input validation, Content Security Policy, and an audit log without medical details.
+- Rate limits on sign-in, password changes and the API (page files are not counted, because a clinic shares one address), strict input validation, Content Security Policy, and an audit log without medical details.
 
 ## Not included
 
-Real chat or video, email verification, password reset, MFA, and encryption at rest. SQLite and the in-memory rate limiter suit one server; use PostgreSQL and a shared store for more. For production, set `NODE_ENV=production` (this turns demo accounts off and secure cookies on), use HTTPS, and see `healthlink/api/.env.example`.
+Real chat or video, email verification, password reset by email (an admin can set a temporary one), MFA, backups, and encryption at rest. SQLite and the in-memory rate limiter suit one server; use PostgreSQL and a shared store for more. For production, set `NODE_ENV=production` (this turns demo accounts off and secure cookies on), use HTTPS, and see `healthlink/api/.env.example`.

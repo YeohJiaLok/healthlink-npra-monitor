@@ -41,6 +41,9 @@ export async function buildApp(config: Config, options: FastifyServerOptions = {
     hsts: config.production,
   });
   await app.register(cookie);
+  // Before the rate limit on purpose: a clinic shares one address, and page files must not use up its allowance.
+  const hasWeb = existsSync(config.webRoot);
+  if (hasWeb) await app.register(fastifyStatic, { root: config.webRoot, wildcard: false });
   await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
 
   app.decorateRequest('user', null);
@@ -56,6 +59,7 @@ export async function buildApp(config: Config, options: FastifyServerOptions = {
       throw new HttpError(403, 'bad_csrf', 'Your session needs refreshing. Reload the page and try again.');
   });
   app.addHook('onSend', async (req, reply) => {
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()');
     // Personal data must not be left behind in shared caches.
     if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
   });
@@ -85,8 +89,6 @@ export async function buildApp(config: Config, options: FastifyServerOptions = {
     adminRoutes(api, ctx);
   });
 
-  const hasWeb = existsSync(config.webRoot);
-  if (hasWeb) await app.register(fastifyStatic, { root: config.webRoot, wildcard: false });
   app.setNotFoundHandler((req, reply) => {
     const page = hasWeb && req.method === 'GET' && !req.originalUrl.startsWith('/api/') && req.headers.accept?.includes('text/html');
     return page
